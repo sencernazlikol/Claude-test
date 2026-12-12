@@ -44,7 +44,7 @@
 Gereksinimler: Windows 10 veya 11 (Windows PowerShell 5.1 hazır gelir).
 
 ```powershell
-git clone https://github.com/KULLANICI_ADIN/rahat-windows.git
+git clone https://github.com/sencernazlikol/rahat-windows.git
 cd rahat-windows
 .\Baslat.bat
 ```
