@@ -1,0 +1,68 @@
+name: Release
+
+# "v1.0.0" gibi bir etiket (tag) gönderdiğinde Rahat.exe otomatik derlenir
+# ve Releases sayfasına yüklenir.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PowerShell sözdizimi denetimi
+        shell: powershell
+        run: |
+          $errs = $null
+          $path = (Resolve-Path 'src\Rahat.ps1').Path
+          [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errs)
+          if ($errs.Count -gt 0) {
+            $errs | ForEach-Object { Write-Host ("Satır {0}: {1}" -f $_.Extent.StartLineNumber, $_.Message) }
+            exit 1
+          }
+
+      - name: ps2exe kur
+        shell: powershell
+        run: Install-Module -Name ps2exe -Force -Scope CurrentUser -Repository PSGallery
+
+      - name: Rahat.exe derle
+        shell: powershell
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $v = $env:REF_NAME.TrimStart('v')
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { $v = '1.0.0' }
+          Invoke-ps2exe -inputFile 'src\Rahat.ps1' -outputFile 'dist\Rahat.exe' `
+            -noConsole -STA -DPIAware `
+            -title 'Rahat' -product 'Rahat' `
+            -description 'Windows için rahatlık paneli' `
+            -version "$v.0"
+
+      - name: Betik paketini hazırla
+        shell: powershell
+        run: |
+          Compress-Archive -Path 'src\Rahat.ps1', 'Baslat.bat', 'README.md', 'LICENSE' -DestinationPath 'dist\Rahat-betik.zip' -Force
+
+      - name: GitHub Release oluştur
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create $env:TAG 'dist\Rahat.exe' 'dist\Rahat-betik.zip' --title "Rahat $env:TAG" --generate-notes
+
+      - name: Derlemeyi artifact olarak sakla (etiket yoksa)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rahat
+          path: dist/*
